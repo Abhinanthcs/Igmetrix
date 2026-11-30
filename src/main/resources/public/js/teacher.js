@@ -24,6 +24,57 @@ function setDropdownLoading(selectEl, isLoading, text = 'Loading options...') {
     }
 }
 
+// Multi-Hour Selection State
+let selectedHours = [1];
+
+function initHourPills() {
+    const pills = document.querySelectorAll('.hour-pill');
+    pills.forEach(pill => {
+        const h = parseInt(pill.getAttribute('data-hour'), 10);
+        pill.addEventListener('click', () => toggleHourSelection(h));
+    });
+    renderHourPills();
+}
+
+function toggleHourSelection(hour) {
+    const idx = selectedHours.indexOf(hour);
+    if (idx > -1) {
+        if (selectedHours.length > 1) {
+            selectedHours.splice(idx, 1);
+        }
+    } else {
+        selectedHours.push(hour);
+        selectedHours.sort((a, b) => a - b);
+    }
+    renderHourPills();
+    const hourInput = document.getElementById('hour');
+    if (hourInput) hourInput.value = selectedHours[0] || '1';
+    autoSelectSubjectFromTimetable();
+}
+
+function renderHourPills() {
+    const pills = document.querySelectorAll('.hour-pill');
+    pills.forEach(pill => {
+        const h = parseInt(pill.getAttribute('data-hour'), 10);
+        if (selectedHours.includes(h)) {
+            pill.className = "hour-pill px-3 py-1.5 text-xs font-bold rounded-lg border border-indigo-600 bg-indigo-600 text-white shadow-sm transition-all";
+        } else {
+            pill.className = "hour-pill px-3 py-1.5 text-xs font-bold rounded-lg border border-slate-300 bg-white text-slate-700 hover:border-indigo-400 hover:bg-slate-50 transition-all";
+        }
+    });
+
+    const badge = document.getElementById('selectedHoursBadge');
+    if (badge) {
+        if (selectedHours.length === 0) {
+            badge.textContent = 'None';
+            badge.className = 'font-bold text-rose-600 bg-rose-50 px-2 py-1 rounded border border-rose-200';
+        } else {
+            badge.textContent = selectedHours.map(h => `Hour ${h}`).join(', ');
+            badge.className = 'font-bold text-indigo-600 bg-indigo-50 px-2 py-1 rounded border border-indigo-200';
+        }
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const token = localStorage.getItem('jwtToken');
     if (!token) {
@@ -34,6 +85,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const dateInput = document.getElementById('date');
     if (dateInput) dateInput.value = new Date().toISOString().split('T')[0];
 
+    initHourPills();
     loadBatches();
 
     document.getElementById('bulkAttendanceForm')?.addEventListener('submit', submitBulkAttendance);
@@ -194,7 +246,7 @@ async function autoSelectSubjectFromTimetable() {
     if (!batch || !sem || !dateVal || !hourVal || !subjectSelect) return;
 
     const semNumber = parseInt(String(sem).replace(/[^0-9]/g, ''), 10) || sem;
-    const hourNumber = parseInt(hourVal, 10);
+    const hourNumber = (selectedHours && selectedHours.length > 0) ? selectedHours[0] : (parseInt(hourVal, 10) || 1);
 
     const [year, month, day] = dateVal.split('-').map(Number);
     const dateObj = new Date(year, month - 1, day);
@@ -388,6 +440,19 @@ async function submitBulkAttendance(e) {
         `;
     }
 
+    if (!selectedHours || selectedHours.length === 0) {
+        if (feedback) {
+            feedback.className = "p-3 text-xs font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 block";
+            feedback.innerText = "Please select at least one hour / period.";
+        }
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.classList.remove('opacity-75', 'cursor-not-allowed');
+            submitBtn.innerHTML = originalBtnText;
+        }
+        return;
+    }
+
     const selectedStudents = [];
     const radioGroups = document.querySelectorAll('#studentRosterBody input[type="radio"]:checked');
 
@@ -402,7 +467,8 @@ async function submitBulkAttendance(e) {
         subjectCode: document.getElementById('subjectCode')?.value.trim() || '',
         subjectName: document.getElementById('subjectName')?.value.trim() || '',
         date: document.getElementById('date')?.value || '',
-        hour: parseInt(document.getElementById('hour')?.value || '1', 10),
+        hours: selectedHours,
+        hour: selectedHours[0],
         students: selectedStudents
     };
 
@@ -427,7 +493,7 @@ async function submitBulkAttendance(e) {
         if (feedback) {
             if (response.ok) {
                 feedback.className = "p-3 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 block";
-                feedback.innerText = "All student attendance records submitted successfully!";
+                feedback.innerText = result.message || `All student attendance records for Hour(s) ${selectedHours.join(', ')} submitted successfully!`;
             } else if (response.status === 409) {
                 feedback.className = "p-3 text-xs font-semibold rounded-lg bg-amber-50 text-amber-800 border border-amber-200 block";
                 feedback.innerText = `⚠️ Duplicate Warning: ${result.error}`;
