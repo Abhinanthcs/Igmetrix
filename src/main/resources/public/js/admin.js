@@ -1636,29 +1636,29 @@ function formatReportPeriod(dateMode, specificDate, startDate, endDate, logs) {
 
     if (dateMode === 'SPECIFIC' && specificDate) {
         const formatted = formatReportDateDDMMYYYY(specificDate);
-        return { bannerPeriod: formatted, cellDateRange: formatted };
+        return { monthBanner: null, dateRangeLabel: formatted };
     }
 
     if (dateMode === 'RANGE') {
         if (startDate && endDate) {
             if (startDate === endDate) {
                 const formatted = formatReportDateDDMMYYYY(startDate);
-                return { bannerPeriod: formatted, cellDateRange: formatted };
+                return { monthBanner: null, dateRangeLabel: formatted };
             }
             const fullMonth = getFullCalendarMonthLabel(startDate, endDate);
             const rangeDisplay = `${formatReportDateDDMMYYYY(startDate)} to ${formatReportDateDDMMYYYY(endDate)}`;
             return {
-                bannerPeriod: fullMonth || rangeDisplay.toUpperCase(),
-                cellDateRange: rangeDisplay
+                monthBanner: fullMonth,
+                dateRangeLabel: rangeDisplay
             };
         }
         if (startDate) {
             const s = formatReportDateDDMMYYYY(startDate);
-            return { bannerPeriod: `FROM ${s}`, cellDateRange: `From ${s}` };
+            return { monthBanner: null, dateRangeLabel: `From ${s}` };
         }
         if (endDate) {
             const e = formatReportDateDDMMYYYY(endDate);
-            return { bannerPeriod: `UP TO ${e}`, cellDateRange: `Up to ${e}` };
+            return { monthBanner: null, dateRangeLabel: `Up to ${e}` };
         }
     }
 
@@ -1667,13 +1667,13 @@ function formatReportPeriod(dateMode, specificDate, startDate, endDate, logs) {
         const maxDate = validDates[validDates.length - 1];
         if (minDate === maxDate) {
             const formatted = formatReportDateDDMMYYYY(minDate);
-            return { bannerPeriod: formatted, cellDateRange: formatted };
+            return { monthBanner: null, dateRangeLabel: formatted };
         }
         const rangeDisplay = `${formatReportDateDDMMYYYY(minDate)} to ${formatReportDateDDMMYYYY(maxDate)}`;
-        return { bannerPeriod: rangeDisplay.toUpperCase(), cellDateRange: rangeDisplay };
+        return { monthBanner: null, dateRangeLabel: rangeDisplay };
     }
 
-    return { bannerPeriod: 'ALL DATES', cellDateRange: 'All Dates' };
+    return { monthBanner: null, dateRangeLabel: 'All Dates' };
 }
 
 function buildAdminAttendanceReportData() {
@@ -1715,6 +1715,8 @@ function buildAdminAttendanceReportData() {
         a.reg.localeCompare(b.reg, undefined, { numeric: true, sensitivity: 'base' })
     );
 
+    const totalConductedHours = sortedStudents.reduce((maxH, s) => Math.max(maxH, s.totalHours), 0);
+
     const rows = sortedStudents.map((student, index) => {
         const percentageValue = student.totalHours > 0
             ? (Math.round((student.attendedHours / student.totalHours) * 1000) / 10).toFixed(1)
@@ -1723,8 +1725,6 @@ function buildAdminAttendanceReportData() {
             slNo: index + 1,
             reg: student.reg,
             name: String(student.name || 'N/A').toUpperCase(),
-            totalHours: student.totalHours,
-            dateRange: period.cellDateRange,
             attendedHours: student.attendedHours,
             percentage: `${percentageValue}%`,
             studentSign: ''
@@ -1734,12 +1734,18 @@ function buildAdminAttendanceReportData() {
     const sanitizeFilePart = (val) => String(val).replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
     const batchSlug = sanitizeFilePart(batchVal === 'ALL' ? 'ALL_BATCHES' : batchVal);
     const semSlug = sanitizeFilePart(semText);
-    const dateSlug = sanitizeFilePart(period.bannerPeriod) || new Date().toISOString().split('T')[0];
+    const dateSlug = sanitizeFilePart(period.monthBanner || period.dateRangeLabel) || new Date().toISOString().split('T')[0];
+
+    const subBanner = period.monthBanner
+        ? `${batchText} ${semText} ${period.monthBanner} ATTENDANCE DETAILS`
+        : `${batchText} ${semText} ATTENDANCE DETAILS`;
 
     return {
         mainHeading: 'WMO IG ARTS AND SCIENCE COLLEGE , PANAMARAM',
-        subBanner: `${batchText} ${semText} ${period.bannerPeriod} ATTENDANCE DETAILS`,
-        columns: ['SL NO', 'REGISTER NO.', 'NAME', 'TOTAL HOURS', 'DATE RANGE', 'ATTENDED HOURS', 'PERCENTAGE', 'STUDENT SIGN'],
+        subBanner,
+        totalHours: totalConductedHours,
+        dateRange: period.dateRangeLabel,
+        columns: ['SL NO', 'REGISTER NO.', 'NAME', 'ATTENDED HOURS', 'PERCENTAGE', 'STUDENT SIGN'],
         rows,
         fileBaseName: `Attendance_Details_${batchSlug}_${semSlug}_${dateSlug}`
     };
@@ -1759,6 +1765,12 @@ function exportAdminLogsCSV() {
     const lines = [
         csvEscapeCell(report.mainHeading),
         csvEscapeCell(report.subBanner),
+        [
+            csvEscapeCell('TOTAL HOURS'),
+            report.totalHours,
+            csvEscapeCell('DATE RANGE'),
+            csvEscapeCell(report.dateRange)
+        ].join(','),
         report.columns.map(csvEscapeCell).join(',')
     ];
 
@@ -1767,8 +1779,6 @@ function exportAdminLogsCSV() {
             r.slNo,
             csvEscapeCell(r.reg),
             csvEscapeCell(r.name),
-            r.totalHours,
-            csvEscapeCell(r.dateRange),
             r.attendedHours,
             csvEscapeCell(r.percentage),
             '""'
@@ -1792,14 +1802,16 @@ function populateAdminPrintReport(report) {
     if (!container || !report) return;
 
     container.innerHTML = `
+        <div class="print-title-box">
+            <div class="print-main-heading">${escapeHtml(report.mainHeading)}</div>
+            <div class="print-sub-banner">${escapeHtml(report.subBanner)}</div>
+        </div>
+        <div class="print-meta-box">
+            <div class="print-meta-item">TOTAL HOURS : ${report.totalHours}</div>
+            <div class="print-meta-item">DATE RANGE : ${escapeHtml(String(report.dateRange).toUpperCase())}</div>
+        </div>
         <table>
             <thead>
-                <tr>
-                    <th colspan="8" class="print-main-heading">${escapeHtml(report.mainHeading)}</th>
-                </tr>
-                <tr>
-                    <th colspan="8" class="print-sub-banner">${escapeHtml(report.subBanner)}</th>
-                </tr>
                 <tr class="print-col-headers">
                     ${report.columns.map(col => `<th>${escapeHtml(col)}</th>`).join('')}
                 </tr>
@@ -1810,8 +1822,6 @@ function populateAdminPrintReport(report) {
                         <td style="text-align: center;">${r.slNo}</td>
                         <td style="font-family: monospace; font-weight: 700; text-align: center;">${escapeHtml(r.reg)}</td>
                         <td style="font-weight: 600;">${escapeHtml(r.name)}</td>
-                        <td style="text-align: center;">${r.totalHours}</td>
-                        <td style="text-align: center; white-space: nowrap;">${escapeHtml(r.dateRange)}</td>
                         <td style="text-align: center;">${r.attendedHours}</td>
                         <td style="text-align: center; font-weight: 700;">${escapeHtml(r.percentage)}</td>
                         <td class="sign-cell"></td>
