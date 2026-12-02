@@ -37,6 +37,7 @@ function initHourPills() {
 }
 
 function toggleHourSelection(hour) {
+    resetSubmittedButtonIfNeeded();
     const idx = selectedHours.indexOf(hour);
     if (idx > -1) {
         if (selectedHours.length > 1) {
@@ -89,6 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
     loadBatches();
 
     document.getElementById('bulkAttendanceForm')?.addEventListener('submit', submitBulkAttendance);
+    document.getElementById('bulkAttendanceForm')?.addEventListener('change', resetSubmittedButtonIfNeeded);
 
     document.getElementById('date')?.addEventListener('change', autoSelectSubjectFromTimetable);
     document.getElementById('hour')?.addEventListener('input', autoSelectSubjectFromTimetable);
@@ -129,6 +131,7 @@ function logout(btnElement) {
 }
 
 function markAll(status) {
+    resetSubmittedButtonIfNeeded();
     const radioButtons = document.querySelectorAll(`#studentRosterBody input[type="radio"][value="${status}"]`);
     radioButtons.forEach(radio => {
         radio.checked = true;
@@ -416,19 +419,64 @@ async function loadStudentRoster(batch, semester, subjectCode) {
     });
 }
 
-// Submit bulk attendance
-async function submitBulkAttendance(e) {
-    e.preventDefault();
+let notificationTimeoutId = null;
+let submitResetTimeoutId = null;
 
-    const submitBtn = e.target.querySelector('button[type="submit"]') || e.target.querySelector('button');
+function hideNotification() {
     const feedback = document.getElementById('feedbackMessage');
+    if (notificationTimeoutId) {
+        clearTimeout(notificationTimeoutId);
+        notificationTimeoutId = null;
+    }
+    if (feedback) {
+        feedback.classList.add('hidden');
+    }
+}
 
-    if (feedback) feedback.className = "hidden";
+function showNotification(message, type = 'success') {
+    const feedback = document.getElementById('feedbackMessage');
+    const iconEl = document.getElementById('feedbackIcon');
+    const textEl = document.getElementById('feedbackText');
+    if (!feedback || !textEl) return;
 
-    const originalBtnText = submitBtn ? submitBtn.innerHTML : 'Submit All Attendance';
-    if (submitBtn) {
+    if (notificationTimeoutId) {
+        clearTimeout(notificationTimeoutId);
+        notificationTimeoutId = null;
+    }
+
+    const styles = {
+        success: 'bg-emerald-50 text-emerald-800 border-emerald-300',
+        warning: 'bg-amber-50 text-amber-900 border-amber-300',
+        error: 'bg-rose-50 text-rose-800 border-rose-300'
+    };
+
+    const icons = {
+        success: '<svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/></svg>',
+        warning: '<svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/></svg>',
+        error: '<svg class="w-4 h-4 text-rose-600" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>'
+    };
+
+    const variant = styles[type] || styles.error;
+    feedback.className = `fixed top-20 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md px-4 py-3 text-xs font-semibold rounded-xl shadow-xl border flex items-start justify-between gap-3 transition-all duration-200 ${variant}`;
+    if (iconEl) iconEl.innerHTML = icons[type] || icons.error;
+    textEl.innerText = message;
+
+    notificationTimeoutId = setTimeout(() => {
+        hideNotification();
+    }, 5000);
+}
+
+function setSubmitButtonState(submitBtn, state) {
+    if (!submitBtn) return;
+
+    if (submitResetTimeoutId) {
+        clearTimeout(submitResetTimeoutId);
+        submitResetTimeoutId = null;
+    }
+
+    if (state === 'submitting') {
         submitBtn.disabled = true;
-        submitBtn.classList.add('opacity-75', 'cursor-not-allowed');
+        submitBtn.className = 'bg-indigo-600 text-white font-semibold text-sm px-6 py-2.5 rounded-lg shadow-sm transition-colors opacity-75 cursor-not-allowed';
         submitBtn.innerHTML = `
             <span class="inline-flex items-center gap-2">
                 <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
@@ -438,18 +486,45 @@ async function submitBulkAttendance(e) {
                 <span>Submitting...</span>
             </span>
         `;
+    } else if (state === 'submitted') {
+        submitBtn.disabled = true;
+        submitBtn.className = 'bg-emerald-600 text-white font-semibold text-sm px-6 py-2.5 rounded-lg shadow-sm transition-colors cursor-default';
+        submitBtn.innerHTML = `
+            <span class="inline-flex items-center gap-2">
+                <svg class="h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+                <span>Submitted</span>
+            </span>
+        `;
+        submitResetTimeoutId = setTimeout(() => {
+            setSubmitButtonState(submitBtn, 'idle');
+        }, 3000);
+    } else {
+        submitBtn.disabled = false;
+        submitBtn.className = 'bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm px-6 py-2.5 rounded-lg shadow-sm transition-colors';
+        submitBtn.innerHTML = 'Submit All Attendance';
     }
+}
+
+function resetSubmittedButtonIfNeeded() {
+    if (!submitResetTimeoutId) return;
+    const submitBtn = document.getElementById('submitAttendanceBtn') || document.querySelector('#bulkAttendanceForm button[type="submit"]');
+    setSubmitButtonState(submitBtn, 'idle');
+}
+
+// Submit bulk attendance
+async function submitBulkAttendance(e) {
+    e.preventDefault();
+
+    const submitBtn = document.getElementById('submitAttendanceBtn') || e.target.querySelector('button[type="submit"]') || e.target.querySelector('button');
+
+    hideNotification();
+    setSubmitButtonState(submitBtn, 'submitting');
 
     if (!selectedHours || selectedHours.length === 0) {
-        if (feedback) {
-            feedback.className = "p-3 text-xs font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 block";
-            feedback.innerText = "Please select at least one hour / period.";
-        }
-        if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.classList.remove('opacity-75', 'cursor-not-allowed');
-            submitBtn.innerHTML = originalBtnText;
-        }
+        showNotification("Please select at least one hour / period.", 'error');
+        setSubmitButtonState(submitBtn, 'idle');
         return;
     }
 
@@ -490,28 +565,21 @@ async function submitBulkAttendance(e) {
 
         const result = await response.json();
 
-        if (feedback) {
-            if (response.ok) {
-                feedback.className = "p-3 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 block";
-                feedback.innerText = result.message || `All student attendance records for Hour(s) ${selectedHours.join(', ')} submitted successfully!`;
-            } else if (response.status === 409) {
-                feedback.className = "p-3 text-xs font-semibold rounded-lg bg-amber-50 text-amber-800 border border-amber-200 block";
-                feedback.innerText = `⚠️ Duplicate Warning: ${result.error}`;
-            } else {
-                feedback.className = "p-3 text-xs font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 block";
-                feedback.innerText = result.error || "Failed to submit attendance.";
-            }
+        if (response.ok) {
+            showNotification(
+                result.message || `All student attendance records for Hour(s) ${selectedHours.join(', ')} submitted successfully!`,
+                'success'
+            );
+            setSubmitButtonState(submitBtn, 'submitted');
+        } else if (response.status === 409) {
+            showNotification(`Duplicate Warning: ${result.error}`, 'warning');
+            setSubmitButtonState(submitBtn, 'idle');
+        } else {
+            showNotification(result.error || "Failed to submit attendance.", 'error');
+            setSubmitButtonState(submitBtn, 'idle');
         }
     } catch (err) {
-        if (feedback) {
-            feedback.className = "p-3 text-xs font-semibold rounded-lg bg-rose-50 text-rose-700 border border-rose-200 block";
-            feedback.innerText = "Error connecting to backend server.";
-        }
-    } finally {
-        if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.classList.remove('opacity-75', 'cursor-not-allowed');
-            submitBtn.innerHTML = originalBtnText;
-        }
+        showNotification("Error connecting to backend server.", 'error');
+        setSubmitButtonState(submitBtn, 'idle');
     }
 }
