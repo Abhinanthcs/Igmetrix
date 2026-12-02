@@ -528,6 +528,7 @@ fun Application.configureAdminRoutes() {
                                 AttendanceRecords.status,
                                 AttendanceRecords.id.count()
                             )
+
                             .where { AttendanceRecords.registerNumber eq regNum }
                         if (semesterParam != null) {
                             recordsQuery = recordsQuery.andWhere { AttendanceRecords.subjectCode inList activeSubjects.keys }
