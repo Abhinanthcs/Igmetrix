@@ -1762,26 +1762,35 @@ function exportAdminLogsCSV() {
         return;
     }
 
+    const headers = [
+        'SL NO',
+        'REGISTER NO.',
+        'NAME',
+        'ATTENDED HOURS',
+        'PERCENTAGE',
+        'STUDENT SIGN'
+    ];
+
     const lines = [
         csvEscapeCell(report.mainHeading),
         csvEscapeCell(report.subBanner),
         [
             csvEscapeCell('TOTAL HOURS'),
-            report.totalHours,
+            csvEscapeCell(report.totalHours),
             csvEscapeCell('DATE RANGE'),
             csvEscapeCell(report.dateRange)
         ].join(','),
-        report.columns.map(csvEscapeCell).join(',')
+        headers.map(csvEscapeCell).join(',')
     ];
 
     report.rows.forEach(r => {
         lines.push([
-            r.slNo,
+            csvEscapeCell(r.slNo),
             csvEscapeCell(r.reg),
             csvEscapeCell(r.name),
-            r.attendedHours,
+            csvEscapeCell(r.attendedHours),
             csvEscapeCell(r.percentage),
-            '""'
+            csvEscapeCell('')
         ].join(','));
     });
 
@@ -1801,29 +1810,47 @@ function populateAdminPrintReport(report) {
     const container = document.getElementById('admin-print-report');
     if (!container || !report) return;
 
+    const headers = [
+        'SL NO',
+        'REGISTER NO.',
+        'NAME',
+        'ATTENDED HOURS',
+        'PERCENTAGE',
+        'STUDENT SIGN'
+    ];
+
     container.innerHTML = `
+        <style>
+            @media print {
+                @page { size: A4 portrait; margin: 12mm; }
+                table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+                th, td { border: 1px solid #333; padding: 6px 8px; font-size: 11px; word-wrap: break-word; }
+                th { white-space: nowrap; }
+                tr { break-inside: avoid; page-break-inside: avoid; }
+            }
+        </style>
         <div class="print-title-box">
             <div class="print-main-heading">${escapeHtml(report.mainHeading)}</div>
             <div class="print-sub-banner">${escapeHtml(report.subBanner)}</div>
         </div>
         <div class="print-meta-box">
-            <div class="print-meta-item">TOTAL HOURS : ${report.totalHours}</div>
+            <div class="print-meta-item">TOTAL HOURS : ${escapeHtml(String(report.totalHours))}</div>
             <div class="print-meta-item">DATE RANGE : ${escapeHtml(String(report.dateRange).toUpperCase())}</div>
         </div>
         <table>
             <thead>
                 <tr class="print-col-headers">
-                    ${report.columns.map(col => `<th>${escapeHtml(col)}</th>`).join('')}
+                    ${headers.map(col => `<th>${escapeHtml(col)}</th>`).join('')}
                 </tr>
             </thead>
             <tbody>
                 ${report.rows.map(r => `
                     <tr>
-                        <td style="text-align: center;">${r.slNo}</td>
-                        <td style="font-family: monospace; font-weight: 700; text-align: center;">${escapeHtml(r.reg)}</td>
-                        <td style="font-weight: 600;">${escapeHtml(r.name)}</td>
-                        <td style="text-align: center;">${r.attendedHours}</td>
-                        <td style="text-align: center; font-weight: 700;">${escapeHtml(r.percentage)}</td>
+                        <td style="text-align: center;">${escapeHtml(String(r.slNo))}</td>
+                        <td style="font-family: monospace; font-weight: 700; text-align: center;">${escapeHtml(String(r.reg))}</td>
+                        <td style="font-weight: 600;">${escapeHtml(String(r.name))}</td>
+                        <td style="text-align: center;">${escapeHtml(String(r.attendedHours))}</td>
+                        <td style="text-align: center; font-weight: 700;">${escapeHtml(String(r.percentage))}</td>
                         <td class="sign-cell"></td>
                     </tr>
                 `).join('')}
