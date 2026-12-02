@@ -32,14 +32,26 @@
     </div>
 </nav>
 
+<!-- Screen Notification Toast -->
+<div id="feedbackMessage"
+     role="status"
+     aria-live="polite"
+     class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md px-4 py-3 text-xs font-semibold rounded-xl shadow-xl border flex items-start justify-between gap-3 transition-all duration-200">
+    <div class="flex items-start gap-2.5">
+        <span id="feedbackIcon" class="shrink-0 mt-0.5"></span>
+        <span id="feedbackText" class="leading-relaxed"></span>
+    </div>
+    <button type="button" onclick="hideNotification()" aria-label="Dismiss notification" class="shrink-0 opacity-70 hover:opacity-100 transition-opacity text-current leading-none text-base font-bold">
+        &times;
+    </button>
+</div>
+
 <main class="max-w-4xl mx-auto px-4 mt-8 space-y-6">
     <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden p-6 space-y-6">
         <div class="border-b border-slate-100 pb-4">
             <h1 class="text-lg font-bold text-slate-800">Class Attendance Sheet</h1>
             <p class="text-xs text-slate-500 mt-1">Select batch, semester, and subject details to toggle attendance for all students.</p>
         </div>
-
-        <div id="feedbackMessage" class="hidden p-3 text-xs font-semibold rounded-lg"></div>
 
         <form id="bulkAttendanceForm" class="space-y-6">
             <!-- Top Controls Grid -->
@@ -86,9 +98,9 @@
                                 <button type="button" data-hour="3" class="hour-pill px-3 py-1.5 text-xs font-bold rounded-lg border transition-all">P3</button>
                                 <button type="button" data-hour="4" class="hour-pill px-3 py-1.5 text-xs font-bold rounded-lg border transition-all">P4</button>
                                 <button type="button" data-hour="5" class="hour-pill px-3 py-1.5 text-xs font-bold rounded-lg border transition-all">P5</button>
-                                <button type="button" data-hour="6" class="hour-pill px-3 py-1.5 text-xs font-bold rounded-lg border transition-all">P6</button>
-                                <button type="button" data-hour="7" class="hour-pill px-3 py-1.5 text-xs font-bold rounded-lg border transition-all">P7</button>
-                                <button type="button" data-hour="8" class="hour-pill px-3 py-1.5 text-xs font-bold rounded-lg border transition-all">P8</button>
+<!--                                <button type="button" data-hour="6" class="hour-pill px-3 py-1.5 text-xs font-bold rounded-lg border transition-all">P6</button>-->
+<!--                                <button type="button" data-hour="7" class="hour-pill px-3 py-1.5 text-xs font-bold rounded-lg border transition-all">P7</button>-->
+<!--                                <button type="button" data-hour="8" class="hour-pill px-3 py-1.5 text-xs font-bold rounded-lg border transition-all">P8</button>-->
                             </div>
                         </div>
                         <div class="text-xs font-medium text-slate-500 pt-2 sm:pt-0">
@@ -130,7 +142,7 @@
             </div>
 
             <div class="flex justify-end pt-2">
-                <button type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm px-6 py-2.5 rounded-lg shadow-sm transition-colors">
+                <button id="submitAttendanceBtn" type="submit" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm px-6 py-2.5 rounded-lg shadow-sm transition-colors">
                     Submit All Attendance
                 </button>
             </div>
