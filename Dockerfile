@@ -13,9 +13,16 @@ RUN mvn clean package -DskipTests
 FROM eclipse-temurin:17-jre
 WORKDIR /app
 
-# Copy generated fat JAR with all dependencies included
+# Install Tailscale, socat, and required certificates
+RUN apt-get update && apt-get install -y curl ca-certificates socat && \
+    curl -fsSL https://tailscale.com/install.sh | sh && \
+    rm -rf /var/lib/apt/lists/*
+
+# Copy generated fat JAR and startup script
 COPY --from=builder /app/target/*-jar-with-dependencies.jar app.jar
+COPY start.sh /app/start.sh
+RUN chmod +x /app/start.sh
 
 EXPOSE 8080
 
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["/app/start.sh"]
