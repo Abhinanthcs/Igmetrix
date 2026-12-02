@@ -159,7 +159,7 @@ fun Route.configureTeacherRoutes() {
             } else {
                 call.respond(
                     HttpStatusCode.Created,
-                    mapOf("message" to "Bulk attendance recorded successfully for Hour(s) ${targetHours.sorted().joinToString(", ")}!")
+                    mapOf("message" to "Attendance recorded successfully for Hour ${targetHours.sorted().joinToString(", ")}!")
                 )
             }
 
