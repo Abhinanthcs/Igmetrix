@@ -1586,74 +1586,272 @@ async function toggleAttendanceStatus(id, newStatus, btnElement) {
     }
 }
 
-function exportAdminLogsCSV() {
+function formatReportDateDDMMYYYY(isoDate) {
+    if (!isoDate || typeof isoDate !== 'string') return '';
+    const parts = isoDate.trim().split('-');
+    if (parts.length !== 3) return isoDate;
+    return `${parts[2]}-${parts[1]}-${parts[0]}`;
+}
+
+function formatSemesterOrdinal(semVal) {
+    if (!semVal || semVal === 'ALL') return 'ALL SEM';
+    const num = parseInt(semVal, 10);
+    if (isNaN(num)) return `${String(semVal).toUpperCase()} SEM`;
+    const mod100 = num % 100;
+    let suffix = 'TH';
+    if (mod100 < 11 || mod100 > 13) {
+        if (num % 10 === 1) suffix = 'ST';
+        else if (num % 10 === 2) suffix = 'ND';
+        else if (num % 10 === 3) suffix = 'RD';
+    }
+    return `${num}${suffix} SEM`;
+}
+
+function getFullCalendarMonthLabel(startIso, endIso) {
+    if (!startIso || !endIso) return null;
+    const sParts = startIso.split('-').map(Number);
+    const eParts = endIso.split('-').map(Number);
+    if (sParts.length !== 3 || eParts.length !== 3) return null;
+    const [sy, sm, sd] = sParts;
+    const [ey, em, ed] = eParts;
+    if (sy !== ey || sm !== em || sd !== 1) return null;
+    const lastDay = new Date(sy, sm, 0).getDate();
+    if (ed !== lastDay) return null;
+    const monthNames = [
+        'JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE',
+        'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'
+    ];
+    const monthName = monthNames[sm - 1];
+    return monthName ? `${monthName} ${sy}` : null;
+}
+
+function formatReportPeriod(dateMode, specificDate, startDate, endDate, logs) {
+    const validDates = Array.from(
+        new Set(
+            (logs || [])
+                .map(l => l.date)
+                .filter(d => d && d !== 'N/A' && /^\d{4}-\d{2}-\d{2}$/.test(String(d)))
+        )
+    ).sort();
+
+    if (dateMode === 'SPECIFIC' && specificDate) {
+        const formatted = formatReportDateDDMMYYYY(specificDate);
+        return { bannerPeriod: formatted, cellDateRange: formatted };
+    }
+
+    if (dateMode === 'RANGE') {
+        if (startDate && endDate) {
+            if (startDate === endDate) {
+                const formatted = formatReportDateDDMMYYYY(startDate);
+                return { bannerPeriod: formatted, cellDateRange: formatted };
+            }
+            const fullMonth = getFullCalendarMonthLabel(startDate, endDate);
+            const rangeDisplay = `${formatReportDateDDMMYYYY(startDate)} to ${formatReportDateDDMMYYYY(endDate)}`;
+            return {
+                bannerPeriod: fullMonth || rangeDisplay.toUpperCase(),
+                cellDateRange: rangeDisplay
+            };
+        }
+        if (startDate) {
+            const s = formatReportDateDDMMYYYY(startDate);
+            return { bannerPeriod: `FROM ${s}`, cellDateRange: `From ${s}` };
+        }
+        if (endDate) {
+            const e = formatReportDateDDMMYYYY(endDate);
+            return { bannerPeriod: `UP TO ${e}`, cellDateRange: `Up to ${e}` };
+        }
+    }
+
+    if (validDates.length > 0) {
+        const minDate = validDates[0];
+        const maxDate = validDates[validDates.length - 1];
+        if (minDate === maxDate) {
+            const formatted = formatReportDateDDMMYYYY(minDate);
+            return { bannerPeriod: formatted, cellDateRange: formatted };
+        }
+        const rangeDisplay = `${formatReportDateDDMMYYYY(minDate)} to ${formatReportDateDDMMYYYY(maxDate)}`;
+        return { bannerPeriod: rangeDisplay.toUpperCase(), cellDateRange: rangeDisplay };
+    }
+
+    return { bannerPeriod: 'ALL DATES', cellDateRange: 'All Dates' };
+}
+
+function buildAdminAttendanceReportData() {
     const logs = window.currentAttendanceLogs;
-    if (!logs || logs.length === 0) {
+    if (!Array.isArray(logs) || logs.length === 0) {
+        return null;
+    }
+
+    const batchVal = document.getElementById('log-filter-batch')?.value || 'ALL';
+    const semVal = document.getElementById('log-filter-semester')?.value || 'ALL';
+    const dateMode = document.getElementById('log-date-mode')?.value || 'ALL';
+    const specificDate = document.getElementById('log-filter-date')?.value || '';
+    const startDate = document.getElementById('log-filter-start-date')?.value || '';
+    const endDate = document.getElementById('log-filter-end-date')?.value || '';
+
+    const period = formatReportPeriod(dateMode, specificDate, startDate, endDate, logs);
+    const batchText = (batchVal && batchVal !== 'ALL') ? `BATCH ${batchVal}` : 'ALL BATCHES';
+    const semText = formatSemesterOrdinal(semVal);
+
+    const studentsMap = new Map();
+    logs.forEach(log => {
+        const reg = log.registerNumber || log.regNumber || log.studentId || 'N/A';
+        const name = log.name || log.studentName || 'N/A';
+
+        if (!studentsMap.has(reg)) {
+            studentsMap.set(reg, { reg, name, totalHours: 0, attendedHours: 0 });
+        }
+
+        const entry = studentsMap.get(reg);
+        entry.totalHours += 1;
+
+        const rawStatus = String(log.status || '').toUpperCase();
+        if (rawStatus === 'PRESENT' || rawStatus === 'P') {
+            entry.attendedHours += 1;
+        }
+    });
+
+    const sortedStudents = Array.from(studentsMap.values()).sort((a, b) =>
+        a.reg.localeCompare(b.reg, undefined, { numeric: true, sensitivity: 'base' })
+    );
+
+    const rows = sortedStudents.map((student, index) => {
+        const percentageValue = student.totalHours > 0
+            ? (Math.round((student.attendedHours / student.totalHours) * 1000) / 10).toFixed(1)
+            : '0.0';
+        return {
+            slNo: index + 1,
+            reg: student.reg,
+            name: String(student.name || 'N/A').toUpperCase(),
+            totalHours: student.totalHours,
+            dateRange: period.cellDateRange,
+            attendedHours: student.attendedHours,
+            percentage: `${percentageValue}%`,
+            studentSign: ''
+        };
+    });
+
+    const sanitizeFilePart = (val) => String(val).replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
+    const batchSlug = sanitizeFilePart(batchVal === 'ALL' ? 'ALL_BATCHES' : batchVal);
+    const semSlug = sanitizeFilePart(semText);
+    const dateSlug = sanitizeFilePart(period.bannerPeriod) || new Date().toISOString().split('T')[0];
+
+    return {
+        mainHeading: 'WMO IG ARTS AND SCIENCE COLLEGE , PANAMARAM',
+        subBanner: `${batchText} ${semText} ${period.bannerPeriod} ATTENDANCE DETAILS`,
+        columns: ['SL NO', 'REGISTER NO.', 'NAME', 'TOTAL HOURS', 'DATE RANGE', 'ATTENDED HOURS', 'PERCENTAGE', 'STUDENT SIGN'],
+        rows,
+        fileBaseName: `Attendance_Details_${batchSlug}_${semSlug}_${dateSlug}`
+    };
+}
+
+function csvEscapeCell(val) {
+    return `"${String(val ?? '').replace(/"/g, '""')}"`;
+}
+
+function exportAdminLogsCSV() {
+    const report = buildAdminAttendanceReportData();
+    if (!report) {
         alert("No attendance logs available to export.");
         return;
     }
 
-    const studentsMap = new Map();
-    const sessionsMap = new Map();
+    const lines = [
+        csvEscapeCell(report.mainHeading),
+        csvEscapeCell(report.subBanner),
+        report.columns.map(csvEscapeCell).join(',')
+    ];
 
-    logs.forEach(log => {
-        const reg = log.regNumber || log.registerNumber || log.studentId || 'N/A';
-        const name = log.studentName || log.name || 'N/A';
-        const date = log.date || 'N/A';
-        const hour = log.hour || 1;
-        const subj = log.subjectCode || 'SUBJ';
-
-        const sessionKey = `${date}_H${hour}_${subj}`;
-        const csvHeaderLabel = `(H${hour}/${subj}) ${date}`;
-
-        if (!studentsMap.has(reg)) {
-            studentsMap.set(reg, { reg, name, attendance: {} });
-        }
-        if (!sessionsMap.has(sessionKey)) {
-            sessionsMap.set(sessionKey, { label: csvHeaderLabel, rawDate: date, rawHour: hour });
-        }
-
-        const isPresent = log.status === 'PRESENT' || log.status === 'P';
-        studentsMap.get(reg).attendance[sessionKey] = isPresent ? 'P' : 'A';
+    report.rows.forEach(r => {
+        lines.push([
+            r.slNo,
+            csvEscapeCell(r.reg),
+            csvEscapeCell(r.name),
+            r.totalHours,
+            csvEscapeCell(r.dateRange),
+            r.attendedHours,
+            csvEscapeCell(r.percentage),
+            '""'
+        ].join(','));
     });
 
-    const dateModeEl = document.getElementById('log-date-mode');
-    const dateMode = dateModeEl ? dateModeEl.value : 'ALL';
-
-    const sortedSessions = Array.from(sessionsMap.entries()).sort((a, b) => {
-        if (dateMode === 'RANGE') {
-            const dateComp = new Date(a[1].rawDate) - new Date(b[1].rawDate);
-            if (dateComp !== 0) return dateComp;
-            return parseInt(a[1].rawHour, 10) - parseInt(b[1].rawHour, 10);
-        } else {
-            const dateComp = new Date(b[1].rawDate) - new Date(a[1].rawDate);
-            if (dateComp !== 0) return dateComp;
-            return parseInt(a[1].rawHour, 10) - parseInt(b[1].rawHour, 10);
-        }
-    });
-
-    const sortedStudents = Array.from(studentsMap.values()).sort((a, b) => a.reg.localeCompare(b.reg));
-
-    let csvContent = `Register No,Student Name,` + sortedSessions.map(([_, s]) => `"${s.label}"`).join(',') + `\n`;
-
-    sortedStudents.forEach(student => {
-        const row = [
-            `"${student.reg}"`,
-            `"${student.name}"`,
-            ...sortedSessions.map(([key, _]) => `"${student.attendance[key] || '-'}"`)
-        ];
-        csvContent += row.join(',') + `\n`;
-    });
-
+    const csvContent = '\uFEFF' + lines.join('\n') + '\n';
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.setAttribute('href', url);
-    link.setAttribute('download', `Attendance_Matrix_${new Date().toISOString().split('T')[0]}.csv`);
+    link.setAttribute('download', `${report.fileBaseName}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
 }
+
+function populateAdminPrintReport(report) {
+    const container = document.getElementById('admin-print-report');
+    if (!container || !report) return;
+
+    container.innerHTML = `
+        <table>
+            <thead>
+                <tr>
+                    <th colspan="8" class="print-main-heading">${escapeHtml(report.mainHeading)}</th>
+                </tr>
+                <tr>
+                    <th colspan="8" class="print-sub-banner">${escapeHtml(report.subBanner)}</th>
+                </tr>
+                <tr class="print-col-headers">
+                    ${report.columns.map(col => `<th>${escapeHtml(col)}</th>`).join('')}
+                </tr>
+            </thead>
+            <tbody>
+                ${report.rows.map(r => `
+                    <tr>
+                        <td style="text-align: center;">${r.slNo}</td>
+                        <td style="font-family: monospace; font-weight: 700; text-align: center;">${escapeHtml(r.reg)}</td>
+                        <td style="font-weight: 600;">${escapeHtml(r.name)}</td>
+                        <td style="text-align: center;">${r.totalHours}</td>
+                        <td style="text-align: center; white-space: nowrap;">${escapeHtml(r.dateRange)}</td>
+                        <td style="text-align: center;">${r.attendedHours}</td>
+                        <td style="text-align: center; font-weight: 700;">${escapeHtml(r.percentage)}</td>
+                        <td class="sign-cell"></td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+    `;
+}
+
+function printAdminLogsPDF() {
+    const report = buildAdminAttendanceReportData();
+    if (!report) {
+        alert("No attendance logs available to print.");
+        return;
+    }
+
+    populateAdminPrintReport(report);
+
+    const originalTitle = document.title;
+    document.title = report.fileBaseName;
+    const restoreTitle = () => {
+        document.title = originalTitle;
+        window.removeEventListener('afterprint', restoreTitle);
+    };
+    window.addEventListener('afterprint', restoreTitle);
+
+    window.print();
+    setTimeout(restoreTitle, 1500);
+}
+
+window.addEventListener('beforeprint', () => {
+    const logsView = document.getElementById('view-attendance-logs');
+    if (logsView && !logsView.classList.contains('hidden')) {
+        const report = buildAdminAttendanceReportData();
+        if (report) {
+            populateAdminPrintReport(report);
+        }
+    }
+});
 
 // --- TIMETABLE MODULE ---
 function getMappedSubjectsForSelectedBatchAndSem() {
@@ -1962,6 +2160,7 @@ window.initTimetable = initTimetable;
 window.fetchTimetable = fetchTimetable;
 window.saveTimetable = saveTimetable;
 window.exportAdminLogsCSV = exportAdminLogsCSV;
+window.printAdminLogsPDF = printAdminLogsPDF;
 window.fetchSubjects = fetchSubjects;
 window.deleteSubject = deleteSubject;
 window.populateSubjectFilter = populateSubjectFilter;
